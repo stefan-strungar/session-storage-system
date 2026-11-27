@@ -1,0 +1,37 @@
+services:
+  couchbase:
+    image: couchbase:community
+    container_name: couchbase-sessions
+    ports:
+      - "8091-8096:8091-8096"
+      - "11207:11207"
+      - "11210:11210"
+    volumes:
+      - couchbase_data:/opt/couchbase/var
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -o /dev/null -w '%{http_code}' http://localhost:8091/pools | grep -Eq '^(200|401)$'"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 10s
+    restart: unless-stopped
+
+  couchbase-init:
+    image: couchbase:community
+    container_name: couchbase-sessions-init
+    depends_on:
+      couchbase:
+        condition: service_healthy
+    environment:
+      COUCHBASE_HOST: couchbase
+      COUCHBASE_USERNAME: ${COUCHBASE_USERNAME:-Administrator}
+      COUCHBASE_PASSWORD: ${COUCHBASE_PASSWORD:-password123}
+      COUCHBASE_BUCKET: ${COUCHBASE_BUCKET:-sessions}
+      COUCHBASE_RAM_QUOTA: ${COUCHBASE_RAM_QUOTA:-512}
+    volumes:
+      - ./scripts/init-couchbase.sh:/init-couchbase.sh:ro
+    entrypoint: ["/bin/bash", "/init-couchbase.sh"]
+    restart: "no"
+
+volumes:
+  couchbase_data:

@@ -1,0 +1,11 @@
+engine,system,dataset_size,operation,mean_ms,p50_ms,p95_ms,p99_ms,total_seconds,throughput_ops_sec
+nosql,Couchbase KV (Community Edition),1000,bulk_insert,,,,,0.1625,6154.89
+nosql,Couchbase KV (Community Edition),1000,point_read,0.8952,0.8201,1.4535,1.7832,,
+nosql,Couchbase KV (Community Edition),1000,session_refresh,0.8744,0.8328,1.3209,1.5577,,
+nosql,Couchbase KV (Community Edition),1000,single_logout,2.9461,2.7048,4.3779,5.6795,,
+nosql,Couchbase KV (Community Edition),1000,logout_all_devices,2.3759,2.1236,3.6825,4.6907,,
+nosql,Couchbase KV (Community Edition),5000,bulk_insert,,,,,0.4234,11808.07
+nosql,Couchbase KV (Community Edition),5000,point_read,0.7327,0.6687,1.0664,2.1389,,
+nosql,Couchbase KV (Community Edition),5000,session_refresh,1.0022,0.9357,1.515,2.3944,,
+nosql,Couchbase KV (Community Edition),5000,single_logout,3.2719,2.696,4.1898,15.8491,,
+nosql,Couchbase KV (Community Edition),5000,logout_all_devices,2.0543,2.015,2.4562,3.5823,,

@@ -1,0 +1,24 @@
+[project]
+name = "session-storage-nosql"
+version = "0.1.0"
+description = "Social Media Session Storage System (NoSQL Key-Value half) using Couchbase Community Edition and Python"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "couchbase>=4.3.0",
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.6.0",
+    "matplotlib>=3.9.0",
+    "numpy>=2.1.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.27.0",
+    "pytest>=8.3.0",
+]
+
+[tool.uv]
+package = false

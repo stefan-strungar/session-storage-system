@@ -1,0 +1,84 @@
+{
+  "system": "Couchbase KV (Community Edition)",
+  "engine": "nosql",
+  "bulk_insert_method": "upsert_multi_chunk_500",
+  "durability": "memory-first async persistence (Couchbase default)",
+  "timestamp_utc": "2026-11-27T15:20:50Z",
+  "iterations_per_op": 200,
+  "scales": [
+    {
+      "dataset_size": 1000,
+      "bulk_insert": {
+        "total_seconds": 0.1625,
+        "throughput_ops_sec": 6154.89
+      },
+      "operations": {
+        "point_read": {
+          "mean_ms": 0.8952,
+          "p50_ms": 0.8201,
+          "p95_ms": 1.4535,
+          "p99_ms": 1.7832
+        },
+        "session_refresh": {
+          "mean_ms": 0.8744,
+          "p50_ms": 0.8328,
+          "p95_ms": 1.3209,
+          "p99_ms": 1.5577
+        },
+        "single_logout": {
+          "mean_ms": 2.9461,
+          "p50_ms": 2.7048,
+          "p95_ms": 4.3779,
+          "p99_ms": 5.6795
+        },
+        "logout_all_devices": {
+          "mean_ms": 2.3759,
+          "p50_ms": 2.1236,
+          "p95_ms": 3.6825,
+          "p99_ms": 4.6907
+        }
+      }
+    },
+    {
+      "dataset_size": 5000,
+      "bulk_insert": {
+        "total_seconds": 0.4234,
+        "throughput_ops_sec": 11808.07
+      },
+      "operations": {
+        "point_read": {
+          "mean_ms": 0.7327,
+          "p50_ms": 0.6687,
+          "p95_ms": 1.0664,
+          "p99_ms": 2.1389
+        },
+        "session_refresh": {
+          "mean_ms": 1.0022,
+          "p50_ms": 0.9357,
+          "p95_ms": 1.515,
+          "p99_ms": 2.3944
+        },
+        "single_logout": {
+          "mean_ms": 3.2719,
+          "p50_ms": 2.696,
+          "p95_ms": 4.1898,
+          "p99_ms": 15.8491
+        },
+        "logout_all_devices": {
+          "mean_ms": 2.0543,
+          "p50_ms": 2.015,
+          "p95_ms": 2.4562,
+          "p99_ms": 3.5823
+        }
+      }
+    }
+  ],
+  "ttl_verification": {
+    "ttl_seconds": 2,
+    "wait_seconds": 3,
+    "immediate_read_found": true,
+    "post_expiry_read_found": false,
+    "expired_automatically": true,
+    "cleanup_query_required": false
+  }
+}
