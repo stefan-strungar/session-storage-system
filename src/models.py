@@ -108,8 +108,16 @@ class LogoutAllResponse(BaseModel):
 
 
 class HealthResponse(BaseModel):
-    """Response returned for GET /health."""
+    """Response returned for GET /{engine}/health."""
 
     status: str
-    bucket: str
-    kv_engine: str = "couchbase-data-only"
+    engine: str
+    storage: str
+
+
+class CombinedHealthResponse(BaseModel):
+    """Response returned for top-level GET /health covering both engines."""
+
+    status: str
+    nosql: HealthResponse
+    sql: HealthResponse

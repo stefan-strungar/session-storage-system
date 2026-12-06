@@ -1,16 +1,45 @@
-# Social Media Session Storage System — Couchbase KV (NoSQL)
+# Social Media Session Storage System — Couchbase KV (NoSQL) vs. PostgreSQL (SQL)
 
-NoSQL (Key-Value) half of the **"Databases for Big Data"** university lab project, built with **Couchbase Community Edition (Docker, Data-only service)** and **Python**.
+Joint repository for the **"Databases for Big Data"** university lab project, comparing **Couchbase Community Edition (Pure Key-Value)** against **PostgreSQL 16 (Relational SQL)** through a shared FastAPI demo app, shared synthetic data generator, direct-driver benchmark harness, and side-by-side chart generator.
 
 ## Architecture Highlights
 
-- **Pure Key-Value Engine Only:** Couchbase runs with **only the `data` service** enabled (512 MB RAM quota) and bucket `sessions` (`--enable-flush 1`). No SQL++/N1QL queries and no secondary indexes are used anywhere.
-- **Primary Key (`session:<session_id>`):** Stores the session JSON payload with **native Couchbase TTL** (default 1800s), so expired sessions vanish automatically with zero cleanup queries.
-- **Single Round-Trip Session Refresh:** `SessionRepository.refresh_session()` uses Couchbase Sub-Document `mutate_in` with `MutateInOptions(expiry=...)` to atomically update `last_active` and `expires_at` **and** reset the key's native TTL in one KV packet without fetching or rewriting the whole document. (A pure `collection.touch()` helper `touch_session()` is also provided.)
-- **Secondary KV Lookup (`user_sessions:<user_id>`):** Maintains a JSON array of active `session_id`s per user updated atomically via Sub-Document `mutate_in` (`array_addunique` on login, CAS-protected `SD.remove` on single logout, `remove_multi` on "Logout All Devices").
+- **Pure Key-Value NoSQL (`src/repositories/couchbase_repo.py`):**
+  - Couchbase runs with **only the `data` service** enabled (`512 MB` RAM quota, `0` replicas, `couchstore`, `--enable-flush 1`). Zero SQL++/N1QL queries and zero secondary indexes.
+  - **Primary Key (`session:<session_id>`):** Stores the 8-field session JSON payload with **native Couchbase TTL** (default `1800s`), so expired sessions vanish automatically with zero cleanup queries.
+  - **Single Round-Trip Refresh:** `refresh_session()` uses Sub-Document `mutate_in` with `MutateInOptions(expiry=...)` to update `last_active` + `expires_at` and reset native TTL in one KV packet.
+  - **Secondary KV Lookup (`user_sessions:<user_id>`):** JSON array of active `session_id`s per user updated atomically via Sub-Document `mutate_in` (`array_addunique` on login, CAS-protected `SD.remove` on single logout, `remove_multi` on "Logout All Devices").
+- **Relational SQL (`src/repositories/postgres_repo.py`):**
+  - PostgreSQL 16 (`postgres:16-alpine`, `512m` memory limit) initialized via `scripts/init-postgres.sql` with exact 8-column schema parity.
+  - Supports **Indexed** (B-tree on `user_id` & `expires_at`), **Unindexed / PK-only** (HOT updates on `session_refresh`), and **Async WAL** (`synchronous_commit = off`) benchmark modes.
+  - See [SQL_TEAMMATE_CONTRACT.md](SQL_TEAMMATE_CONTRACT.md) for the SQL implementation guide.
+- **Shared Repository Contract (`src/repositories/base.py`):** Both engines implement `SessionRepositoryProtocol`.
 - **Clean Separation of Demo vs. Benchmarks:**
-  - `src/api.py` wraps `SessionRepository` in a thin FastAPI app for live Swagger UI (`/docs`) demos.
-  - `src/benchmark.py` imports and calls `SessionRepository` **directly** (bypassing HTTP/FastAPI completely) for uncontaminated KV latency measurements.
+  - `src/api.py` wraps both repositories in one FastAPI app (`/nosql/*` and `/sql/*`) for live side-by-side Swagger UI (`/docs`) demos on a single laptop.
+  - `src/benchmark.py` imports and calls the repository classes **directly** (bypassing HTTP/FastAPI completely) so HTTP overhead never contaminates database latency metrics.
+
+---
+
+## Project Layout
+
+```text
+docker-compose.yml               # Couchbase KV (+ init sidecar) + PostgreSQL 16
+scripts/
+  init-couchbase.sh              # Idempotent Couchbase Data-only cluster + bucket setup
+  init-postgres.sql              # PostgreSQL `sessions` table + secondary indexes
+src/
+  config.py                      # Unified Couchbase + PostgreSQL settings (.env)
+  models.py                      # Shared Pydantic v2 models
+  generator.py                   # Deterministic synthetic session generator (avg 2.0 sessions/user)
+  repositories/
+    base.py                      # Shared SessionRepositoryProtocol
+    couchbase_repo.py            # Pure KV Couchbase implementation
+    postgres_repo.py             # PostgreSQL 16 implementation (teammate)
+  api.py                         # Unified FastAPI app (`/nosql/*` + `/sql/*`)
+  benchmark.py                   # Direct-driver benchmark suite (`--engine nosql|sql|all`)
+  plot_results.py                # High-DPI matplotlib charts & SQL vs. NoSQL comparisons
+SQL_TEAMMATE_CONTRACT.md         # Implementation guide for the PostgreSQL repository
+```
 
 ---
 
@@ -24,13 +53,16 @@ Defaults work out of the box, or copy `.env.example` to `.env`:
 cp .env.example .env
 ```
 
-### 2. Start Couchbase (Docker)
+### 2. Start Databases (Docker)
 
 ```bash
+# Start BOTH Couchbase KV and PostgreSQL 16 together:
 docker compose up -d
-```
 
-The `couchbase-init` sidecar waits for Couchbase to boot, idempotently initializes a single-node Data-only cluster (`512 MB` RAM), and creates the `sessions` bucket with flush enabled.
+# Or start only one engine while developing:
+docker compose up -d couchbase couchbase-init
+docker compose up -d postgres
+```
 
 Verify initialization finished cleanly:
 
@@ -39,12 +71,13 @@ docker compose ps -a
 docker compose logs couchbase-init
 ```
 
-### 3. Inspect Data in Couchbase Web Console
+### 3. Inspect Data
 
-Open **http://localhost:8091** in your browser:
-- **Username:** `Administrator`
-- **Password:** `password123`
-- Go to **Buckets -> `sessions` -> Documents** to visually inspect `session:<uuid>` and `user_sessions:<user_id>` keys.
+- **Couchbase Web Console:** Open **http://localhost:8091** (`Administrator` / `password123`) -> **Buckets -> `sessions` -> Documents** to inspect `session:<uuid>` and `user_sessions:<user_id>` keys.
+- **PostgreSQL (`psql`):**
+  ```bash
+  docker compose exec postgres psql -U postgres -d sessions -c "\d sessions"
+  ```
 
 ### 4. Install Python Dependencies (`uv`)
 
@@ -52,30 +85,38 @@ Open **http://localhost:8091** in your browser:
 uv sync
 ```
 
-### 5. Run the FastAPI Demo Server (`/docs`)
+### 5. Run the Unified FastAPI Demo Server (`/docs`)
 
 ```bash
 uv run uvicorn src.api:app --reload --port 8000
 ```
 
-Open Swagger UI at **http://localhost:8000/docs** to demo:
-- `GET /health`
-- `POST /sessions`
-- `GET /sessions/{session_id}`
-- `PATCH /sessions/{session_id}/refresh`
-- `DELETE /sessions/{session_id}`
-- `GET /users/{user_id}/sessions`
-- `DELETE /users/{user_id}/sessions`
+Open Swagger UI at **http://localhost:8000/docs** to demo both engines side-by-side without restarting:
+- `GET /health` — Combined status for both Couchbase KV and PostgreSQL
+- **`/nosql/*`** (`NoSQL — Couchbase KV`) & **`/sql/*`** (`SQL — PostgreSQL`):
+  - `GET /{engine}/health`
+  - `POST /{engine}/sessions`
+  - `GET /{engine}/sessions/{session_id}`
+  - `PATCH /{engine}/sessions/{session_id}/refresh`
+  - `DELETE /{engine}/sessions/{session_id}`
+  - `GET /{engine}/users/{user_id}/sessions`
+  - `DELETE /{engine}/users/{user_id}/sessions`
 
-### 6. Run the Full Benchmark Suite (1k / 10k / 100k)
+### 6. Run the Benchmark Suite (1k / 10k / 100k)
 
 ```bash
-uv run python -m src.benchmark
+# Couchbase KV (NoSQL) only:
+uv run python -m src.benchmark --engine nosql
+
+# PostgreSQL (SQL) — indexed, unindexed, or all modes:
+uv run python -m src.benchmark --engine sql --sql-mode indexed
+uv run python -m src.benchmark --engine sql --sql-mode all
+
+# Full side-by-side run on the same laptop:
+uv run python -m src.benchmark --engine all --sql-mode all
 ```
 
-This flushes the bucket cleanly before each scale (`1,000`, `10,000`, `100,000`), benchmarks bulk insert throughput and 1,000 timed iterations of each KV operation (`point_read`, `session_refresh`, `single_logout`, `logout_all_devices`), runs the standalone native TTL expiration verification (2s TTL + 3s sleep), and saves results to:
-- `results/nosql_benchmarks.json`
-- `results/nosql_benchmarks.csv`
+Results are saved to `results/nosql_benchmarks.{json,csv}` and `results/sql_benchmarks*.{json,csv}`.
 
 ### 7. Generate High-DPI Charts
 
@@ -84,23 +125,17 @@ uv run python -m src.plot_results
 ```
 
 Charts are saved to `results/charts/`:
-- `nosql_latency_scaling.png`
-- `nosql_latency_percentiles.png`
-- `nosql_bulk_insert_throughput.png`
-
-If your SQL teammate drops their metrics at `results/sql_benchmarks.json` (following [SQL_TEAMMATE_CONTRACT.md](SQL_TEAMMATE_CONTRACT.md)), re-running `uv run python -m src.plot_results` automatically generates side-by-side SQL vs. Couchbase KV comparison charts:
-- `comparison_latency_scaling.png`
-- `comparison_bulk_throughput.png`
-- `comparison_max_scale_summary.png`
+- **NoSQL-only:** `nosql_latency_scaling.png`, `nosql_latency_percentiles.png`, `nosql_bulk_insert_throughput.png`
+- **Auto-generated when `results/sql_benchmarks*.json` exists:** `comparison_latency_scaling.png`, `comparison_bulk_throughput.png`, `comparison_max_scale_summary.png`
 
 ---
 
 ## Stop / Reset Docker Stack
 
 ```bash
-# Stop containers (preserves volume)
+# Stop containers (preserves volumes)
 docker compose down
 
-# Stop and wipe all Couchbase data
+# Stop and wipe all Couchbase + PostgreSQL data
 docker compose down -v
 ```

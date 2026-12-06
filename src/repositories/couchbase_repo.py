@@ -29,6 +29,7 @@ from couchbase.exceptions import (
 )
 from couchbase.options import (
     ClusterOptions,
+    ClusterTimeoutOptions,
     MutateInOptions,
     RemoveOptions,
     UpsertMultiOptions,
@@ -52,7 +53,7 @@ def user_sessions_key(user_id: int) -> str:
     return f"user_sessions:{user_id}"
 
 
-class SessionRepository:
+class CouchbaseSessionRepository:
     """Pure Key-Value repository backed by Couchbase Data service."""
 
     def __init__(self, settings: Settings | None = None) -> None:
@@ -61,17 +62,34 @@ class SessionRepository:
         self._bucket = None
         self._collection = None
 
-    def connect(self) -> "SessionRepository":
+    def connect(self, timeout_seconds: float | None = None) -> "CouchbaseSessionRepository":
         """Establish a connection to the Couchbase cluster and open the sessions bucket."""
         if self._collection is not None:
             return self
 
+        timeout = timeout_seconds if timeout_seconds is not None else self.settings.connect_timeout_seconds
         auth = PasswordAuthenticator(
             self.settings.couchbase_username,
             self.settings.couchbase_password,
         )
-        cluster = Cluster(self.settings.connection_string, ClusterOptions(auth))
-        cluster.wait_until_ready(timedelta(seconds=self.settings.connect_timeout_seconds))
+        cluster = Cluster(
+            self.settings.connection_string,
+            ClusterOptions(
+                auth,
+                timeout_options=ClusterTimeoutOptions(
+                    connect_timeout=timedelta(seconds=timeout),
+                    bootstrap_timeout=timedelta(seconds=timeout),
+                ),
+            ),
+        )
+        try:
+            cluster.wait_until_ready(timedelta(seconds=timeout))
+        except Exception:
+            try:
+                cluster.close()
+            except Exception:
+                pass
+            raise
 
         bucket = cluster.bucket(self.settings.couchbase_bucket)
         self._cluster = cluster
@@ -87,7 +105,7 @@ class SessionRepository:
         self._bucket = None
         self._collection = None
 
-    def __enter__(self) -> "SessionRepository":
+    def __enter__(self) -> "CouchbaseSessionRepository":
         return self.connect()
 
     def __exit__(self, exc_type, exc, tb) -> None:
@@ -112,7 +130,7 @@ class SessionRepository:
         """Ping the KV service to confirm connectivity."""
         try:
             if self._bucket is None:
-                self.connect()
+                self.connect(timeout_seconds=2.0)
             self._bucket.ping()
             return True
         except Exception:

@@ -1,193 +1,141 @@
-# SQL Teammate Benchmark & Schema Contract
+# SQL Teammate Implementation Guide (Joint Repository)
 
-This document defines the exact parity schema, benchmark protocol, durability notes, and JSON output contract so the SQL (PostgreSQL) benchmark results plug straight into `src/plot_results.py` to generate side-by-side **SQL vs. Couchbase KV** charts automatically.
+We are using a **single shared repository** so both **Couchbase KV (NoSQL)** and **PostgreSQL 16 (SQL)** share the exact same FastAPI demo server, Pydantic models, synthetic data generator, direct-driver benchmark harness, and chart plotter — and can be presented side-by-side from one laptop.
+
+## What Is Already Wired Up For You
+
+You do **not** need to build a separate FastAPI app, Docker Compose file, data generator, benchmark loop, or JSON exporter. Everything below is already in place:
+
+- **Docker (`docker-compose.yml` + `scripts/init-postgres.sql`):** `postgres:16-alpine` container (`512m` memory limit, matching Couchbase's `512 MB` RAM quota) on port `5432` with automatic table/index initialization.
+- **Dependencies (`pyproject.toml`):** `psycopg[binary]>=3.2.0` is already added (install with `uv sync`).
+- **Config (`src/config.py` + `.env.example`):** `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, and `settings.postgres_dsn` are already configured.
+- **Shared FastAPI App (`src/api.py`):** Exposes `/sql/*` routes right alongside `/nosql/*` in the same Swagger UI (`http://localhost:8000/docs`).
+- **Shared Benchmark & Plotting (`src/benchmark.py`, `src/plot_results.py`):** Runs the exact same 1k / 10k / 100k protocol (`1,000` iterations, `50` warmup reads, reserved-user destructive test logic) directly against your repository class and auto-generates side-by-side comparison charts.
+
+### Your Only Implementation File
+
+Implement `PostgresSessionRepository` in **`src/repositories/postgres_repo.py`** conforming to `SessionRepositoryProtocol` (`src/repositories/base.py`).
 
 ---
 
-## 1. Parity Table Schema (PostgreSQL)
+## 1. Parity Table Schema & Index Modes
 
-Create a `sessions` table matching the exact 8 fields stored in Couchbase JSON documents:
+The table is pre-created on first boot by `scripts/init-postgres.sql` (matching the 8 fields of `SessionRecord` in `src/models.py`):
 
 ```sql
-CREATE TABLE sessions (
-    session_id  UUID PRIMARY KEY,           -- UUIDv4 (matches `session:<session_id>`)
-    user_id     INTEGER NOT NULL,           -- ~50% unique user_ids (avg 2.0 sessions/user)
-    ip_address  VARCHAR(45) NOT NULL,       -- IPv4 / IPv6 string
-    device      VARCHAR(100) NOT NULL,      -- e.g. 'Android / Chrome'
-    created_at  TIMESTAMPTZ NOT NULL,       -- UTC ISO-8601
-    last_active TIMESTAMPTZ NOT NULL,       -- UTC ISO-8601
-    expires_at  TIMESTAMPTZ NOT NULL,       -- UTC ISO-8601
+CREATE TABLE IF NOT EXISTS sessions (
+    session_id  UUID PRIMARY KEY,
+    user_id     INTEGER NOT NULL CHECK (user_id >= 1),
+    ip_address  VARCHAR(45) NOT NULL,
+    device      VARCHAR(100) NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL,
+    last_active TIMESTAMPTZ NOT NULL,
+    expires_at  TIMESTAMPTZ NOT NULL,
     is_active   BOOLEAN NOT NULL DEFAULT TRUE
 );
+
+CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions (user_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions (expires_at);
 ```
 
-### Two Recommended SQL Runs (Indexed vs. Unindexed / HOT Updates)
+### Three Benchmark Modes Built Into `src/benchmark.py`
 
-Indexing `expires_at` disables PostgreSQL **HOT (Heap-Only Tuple)** updates whenever `session_refresh` updates `expires_at`, adding B-tree write overhead. Running **both** configurations highlights this classic relational trade-off:
+Indexing `expires_at` disables PostgreSQL **HOT (Heap-Only Tuple)** updates whenever `session_refresh` updates `expires_at`. Implementing `setup_schema(indexed=...)` and honoring `self.synchronous_commit` automatically unlocks all three comparison runs:
 
-1. **Unindexed / PK-only (`results/sql_benchmarks_unindexed.json`)**: Only `PRIMARY KEY (session_id)`. Allows HOT updates on `session_refresh`, but `logout_all_devices` (`WHERE user_id = %s`) degrades to an O(N) sequential scan at 100k.
-2. **Indexed (`results/sql_benchmarks.json`)**: Adds both secondary indexes:
-   ```sql
-   CREATE INDEX idx_sessions_user_id ON sessions (user_id);
-   CREATE INDEX idx_sessions_expires_at ON sessions (expires_at);
-   ```
-   Speeds up `logout_all_devices` and expiry sweeps via B-tree lookup, at the cost of extra B-tree maintenance on `bulk_insert` and `session_refresh`.
+| `--sql-mode` | Indexes | Durability | Output File |
+| --- | --- | --- | --- |
+| `indexed` *(primary)* | PK + `idx_sessions_user_id` + `idx_sessions_expires_at` | `synchronous_commit = on` | `results/sql_benchmarks.json` |
+| `unindexed` *(HOT updates)* | PK only (`DROP INDEX IF EXISTS ...`) | `synchronous_commit = on` | `results/sql_benchmarks_unindexed.json` |
+| `async` *(durability isolation)* | PK + both secondary indexes | `synchronous_commit = off` | `results/sql_benchmarks_async.json` |
 
-`src/plot_results.py` automatically detects **every** `results/sql_benchmarks*.json` file and plots all of them side-by-side against Couchbase KV!
+`src/plot_results.py` automatically detects **every** `results/sql_benchmarks*.json` file and plots all of them side-by-side against Couchbase KV.
 
 ---
 
-## 2. Docker Setup (In the SQL Repository)
+## 2. Method-by-Method Contract (`src/repositories/postgres_repo.py`)
 
-PostgreSQL lives in the SQL repository's own `docker-compose.yml`. For fair hardware/memory parity with Couchbase's 512 MB RAM quota, you can use:
+Implement each method in `PostgresSessionRepository`:
 
-```yaml
-services:
-  postgres:
-    image: postgres:16-alpine
-    container_name: postgres-sessions
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: password123
-      POSTGRES_DB: sessions
-    ports:
-      - "5432:5432"
-    mem_limit: 512m
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d sessions"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
+| Method | Expected Behavior & SQL |
+| --- | --- |
+| `connect()` | Open `psycopg.connect(self.settings.postgres_dsn)` (idempotent if already connected). If `not self.synchronous_commit`, run `SET synchronous_commit = off` and commit. Return `self`. |
+| `close()` | Already implemented — closes `self._conn` cleanly. |
+| `is_healthy()` | Connect if needed and run `SELECT 1`; return `True` if reachable, `False` on error. |
+| `setup_schema(indexed=None)` | Ensure `sessions` table exists. If `indexed` (defaulting to `self.indexed`) is `True`, create `idx_sessions_user_id` and `idx_sessions_expires_at`; if `False`, `DROP INDEX IF EXISTS idx_sessions_user_id, idx_sessions_expires_at`. Commit. |
+| `create_session(session, ttl_seconds=None)` | `INSERT INTO sessions (session_id, user_id, ip_address, device, created_at, last_active, expires_at, is_active) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)` and commit. Return `session`. |
+| `bulk_create_sessions(sessions, ttl_seconds=None, chunk_size=None)` | **Agreed parity method (500-row batched `INSERT`):** Insert all `sessions` in chunks of `chunk_size or self.settings.bulk_chunk_size` (`500`) using multi-row `INSERT INTO sessions (...) VALUES (...), (...)` (or `cur.executemany(...)` per 500-row chunk with 1 commit per chunk). **Do NOT use `COPY FROM STDIN`** for the primary comparison. Return `len(sessions)`. |
+| `get_session(session_id)` | `SELECT session_id, user_id, ip_address, device, created_at, last_active, expires_at, is_active FROM sessions WHERE session_id = %s AND is_active = TRUE AND expires_at > NOW();` Return `SessionRecord` or `None`. |
+| `refresh_session(session_id, ttl_seconds=None)` | `UPDATE sessions SET last_active = NOW(), expires_at = NOW() + (%s * INTERVAL '1 second') WHERE session_id = %s AND is_active = TRUE AND expires_at > NOW() RETURNING last_active, expires_at;` Commit per call. Return `SessionRefreshResponse` or `None` if no row updated. |
+| `delete_session(session_id)` | `DELETE FROM sessions WHERE session_id = %s;` Commit per call. Return `cur.rowcount > 0`. |
+| `get_user_sessions(user_id)` | `SELECT ... FROM sessions WHERE user_id = %s AND is_active = TRUE AND expires_at > NOW();` Return `list[SessionRecord]`. |
+| `logout_all_devices(user_id)` | `DELETE FROM sessions WHERE user_id = %s RETURNING session_id;` Commit per call. Return `[str(row[0]) for row in rows]`. |
+| `purge_expired_sessions()` | Optional expiry sweep: `DELETE FROM sessions WHERE expires_at <= NOW();` Commit and return `cur.rowcount`. Used by `benchmark.py` to contrast with Couchbase's zero-query native TTL. |
+| `flush_all()` | `TRUNCATE TABLE sessions;` and commit (called before each benchmark scale). |
 
-volumes:
-  postgres_data:
+### Type Conversion Tip (`psycopg` v3 <-> `SessionRecord`)
+
+`SessionRecord` (`src/models.py`) stores `session_id` as a `str` and timestamps as UTC ISO-8601 strings (`"2026-12-06T16:45:00Z"`):
+- Passing ISO-8601 strings directly into PostgreSQL `TIMESTAMPTZ` parameters works out of the box in `psycopg`.
+- When reading rows back, convert `UUID` -> `str(row[0])` and `datetime` -> `format_utc_iso(dt)` (import `format_utc_iso` from `src.models`).
+- Remember to validate/handle invalid UUID strings in `get_session` / `refresh_session` / `delete_session` cleanly (e.g., returning `None` / `False` on `ValueError` or `psycopg.errors.InvalidTextRepresentation` so Swagger returns `404` instead of `500`).
+
+---
+
+## 3. Running Locally (Dev, Demo, Benchmarks, Charts)
+
+### 1. Install dependencies & start PostgreSQL
+
+```bash
+uv sync
+
+# While developing only the SQL side (no need to run Couchbase):
+docker compose up -d postgres
+
+# Or start BOTH Couchbase KV + PostgreSQL together for the joint demo:
+docker compose up -d
 ```
 
----
+### 2. Test live in the shared FastAPI Swagger UI (`/docs`)
 
-## 3. Exact Benchmark Protocol (Must Match Both Sides)
-
-**Critical Rule:** Call the PostgreSQL driver directly inside your benchmark script — **do NOT go through HTTP/FastAPI**.
-
-Run across the exact same **3 dataset scales**:
-- `1,000` sessions (`500` unique `user_id`s, avg `2.0` sessions/user)
-- `10,000` sessions (`5,000` unique `user_id`s, avg `2.0` sessions/user)
-- `100,000` sessions (`50,000` unique `user_id`s, avg `2.0` sessions/user)
-
-### Exact Step Order & Data-Depletion Prevention
-
-Follow this exact sequence at each scale so neither side runs out of data or hits missing rows:
-
-1. **Reset cleanly:** `TRUNCATE TABLE sessions;` before each scale.
-2. **Bulk Insert (`bulk_insert`) — Agreed Method: 500-row batched `INSERT`:**
-   - Insert all `N` rows in **batches of 500 rows** (strict batch-size parity with Couchbase `upsert_multi(chunk_size=500)`):
-     - **`psycopg` (v3, recommended):** multi-row `INSERT INTO sessions (...) VALUES (%s, ...), (%s, ...)` with 500 rows per statement (or `cur.executemany(...)` in chunks of 500 inside a single transaction/commit per chunk).
-     - **`psycopg2` (v2):** `psycopg2.extras.execute_values(cur, "INSERT INTO sessions (...) VALUES %s", rows, page_size=500)`.
-   - *(Do NOT use `COPY FROM STDIN` for the primary parity comparison, as it bypasses normal SQL statement processing; if you also measure `COPY`, keep it as a separate note.)*
-   - Record `total_seconds` and `throughput_ops_sec = N / total_seconds`.
-3. **Warm up:** Run `50` random point reads before starting timers.
-4. **Non-destructive timed ops (`1,000` iterations each via `time.perf_counter()`, converted to ms):**
-   - **`point_read`** (randomly sampled existing `session_id`s):
-     ```sql
-     SELECT * FROM sessions
-     WHERE session_id = %s AND is_active = TRUE AND expires_at > NOW();
-     ```
-   - **`session_refresh`** (randomly sampled existing `session_id`s):
-     ```sql
-     UPDATE sessions
-     SET last_active = NOW(), expires_at = NOW() + INTERVAL '1800 seconds'
-     WHERE session_id = %s;
-     ```
-     *(Commit each statement to match single-request web semantics.)*
-5. **Destructive timed ops (`1,000` iterations each — preventing data depletion):**
-   - **At `10,000` and `100,000` scales** (where `unique_users >= 2,000`):
-     - Before running deletes, **reserve `1,000` distinct `user_id`s** for `logout_all_devices`.
-     - Run **`single_logout`** (`DELETE FROM sessions WHERE session_id = %s;`) on `1,000` distinct `session_id`s whose `user_id` is **NOT** in the reserved set.
-     - Run **`logout_all_devices`** (`DELETE FROM sessions WHERE user_id = %s;`) on the `1,000` reserved `user_id`s (every single call deletes real active rows).
-   - **At `1,000` scale** (only `500` unique `user_id`s exist):
-     - Run **`single_logout`** on all `1,000` existing `session_id`s.
-     - Then for **`logout_all_devices`**, execute **2 untimed re-seed passes**:
-       - Pass 1: `TRUNCATE TABLE sessions;`, untimed bulk-insert `1,000` fresh sessions (`500` users), then time `logout_all_devices` on all `500` users.
-       - Pass 2: `TRUNCATE TABLE sessions;`, untimed bulk-insert `1,000` fresh sessions (`500` users), then time `logout_all_devices` on all `500` users.
-       - Combine all `1,000` timed durations for `mean`, `p50`, `p95`, `p99`.
-6. **Compute statistics:** `mean_ms`, `p50_ms`, `p95_ms`, `p99_ms` for every operation at every scale.
-7. **Optional Expiration Sweep Note:** Measure `DELETE FROM sessions WHERE expires_at <= NOW();` separately to contrast against Couchbase's zero-query native TTL expiration.
-
----
-
-## 4. Important Methodological Caveat: Durability Guarantees
-
-Both engines are benchmarked at their **out-of-the-box defaults**:
-- **PostgreSQL default (`synchronous_commit = on`):** Waits for WAL `fsync` to disk before acknowledging every committed write (strict ACID durability).
-- **Couchbase default (`DurabilityLevel.NONE`):** Acknowledges writes from **RAM** and flushes asynchronously to `couchstore` on disk.
-
-**Call this out explicitly in the presentation/report!** For ephemeral social-media sessions, relaxing synchronous disk durability is an intentional architectural trade-off (if a node fails, users simply re-authenticate) that buys sub-millisecond O(1) latency. Optionally, you may also run a bonus PostgreSQL test with `SET synchronous_commit = off` to isolate durability cost from SQL/index overhead.
-
----
-
-## 5. Exact JSON Output Contract
-
-Save your primary run at `results/sql_benchmarks.json` (and optional unindexed run at `results/sql_benchmarks_unindexed.json`).
-
-> **Note:** All numeric values below are **illustrative schema placeholders only** — replace every field with actual measured benchmark results.
-
-```json
-{
-  "system": "PostgreSQL 16 (Indexed)",
-  "engine": "sql",
-  "bulk_insert_method": "batched_insert_500",
-  "durability": "synchronous_commit=on (PostgreSQL default)",
-  "timestamp_utc": "2026-11-27T16:45:00Z",
-  "iterations_per_op": 1000,
-  "scales": [
-    {
-      "dataset_size": 1000,
-      "bulk_insert": {
-        "total_seconds": 0.0,
-        "throughput_ops_sec": 0.0
-      },
-      "operations": {
-        "point_read": { "mean_ms": 0.0, "p50_ms": 0.0, "p95_ms": 0.0, "p99_ms": 0.0 },
-        "session_refresh": { "mean_ms": 0.0, "p50_ms": 0.0, "p95_ms": 0.0, "p99_ms": 0.0 },
-        "single_logout": { "mean_ms": 0.0, "p50_ms": 0.0, "p95_ms": 0.0, "p99_ms": 0.0 },
-        "logout_all_devices": { "mean_ms": 0.0, "p50_ms": 0.0, "p95_ms": 0.0, "p99_ms": 0.0 }
-      }
-    },
-    {
-      "dataset_size": 10000,
-      "bulk_insert": { "total_seconds": 0.0, "throughput_ops_sec": 0.0 },
-      "operations": {
-        "point_read": { "mean_ms": 0.0, "p50_ms": 0.0, "p95_ms": 0.0, "p99_ms": 0.0 },
-        "session_refresh": { "mean_ms": 0.0, "p50_ms": 0.0, "p95_ms": 0.0, "p99_ms": 0.0 },
-        "single_logout": { "mean_ms": 0.0, "p50_ms": 0.0, "p95_ms": 0.0, "p99_ms": 0.0 },
-        "logout_all_devices": { "mean_ms": 0.0, "p50_ms": 0.0, "p95_ms": 0.0, "p99_ms": 0.0 }
-      }
-    },
-    {
-      "dataset_size": 100000,
-      "bulk_insert": { "total_seconds": 0.0, "throughput_ops_sec": 0.0 },
-      "operations": {
-        "point_read": { "mean_ms": 0.0, "p50_ms": 0.0, "p95_ms": 0.0, "p99_ms": 0.0 },
-        "session_refresh": { "mean_ms": 0.0, "p50_ms": 0.0, "p95_ms": 0.0, "p99_ms": 0.0 },
-        "single_logout": { "mean_ms": 0.0, "p50_ms": 0.0, "p95_ms": 0.0, "p99_ms": 0.0 },
-        "logout_all_devices": { "mean_ms": 0.0, "p50_ms": 0.0, "p95_ms": 0.0, "p99_ms": 0.0 }
-      }
-    }
-  ]
-}
+```bash
+uv run uvicorn src.api:app --reload --port 8000
 ```
 
-### Auto-Generating Side-by-Side Comparison Charts
+Open **http://localhost:8000/docs**:
+- `GET /health` shows both `nosql` and `sql` engine status.
+- Test all 7 routes under **`SQL — PostgreSQL`** (`/sql/health`, `POST /sql/sessions`, `GET /sql/sessions/{session_id}`, `PATCH /sql/sessions/{session_id}/refresh`, `DELETE /sql/sessions/{session_id}`, `GET /sql/users/{user_id}/sessions`, `DELETE /sql/users/{user_id}/sessions`).
+- Even if Couchbase isn't running on your machine, `/sql/*` works independently without crashing startup.
 
-Drop one or more files matching `results/sql_benchmarks*.json` into `results/` (e.g. `results/sql_benchmarks.json` and optionally `results/sql_benchmarks_unindexed.json`), then run:
+### 3. Run the Shared Benchmark Suite (Direct Driver — No HTTP)
+
+```bash
+# Quick smoke test first:
+uv run python -m src.benchmark --engine sql --sql-mode indexed --scales 1000 --iterations 100
+
+# Full SQL benchmarks (indexed, unindexed, and async WAL):
+uv run python -m src.benchmark --engine sql --sql-mode all
+
+# On the presentation laptop (runs Couchbase KV + all SQL modes on identical hardware):
+uv run python -m src.benchmark --engine all --sql-mode all
+```
+
+### 4. Generate Side-by-Side Comparison Charts
 
 ```bash
 uv run python -m src.plot_results
 ```
 
-`plot_results.py` will automatically detect every `results/sql_benchmarks*.json` file and generate:
+This automatically generates:
 - `results/charts/comparison_latency_scaling.png`
 - `results/charts/comparison_bulk_throughput.png`
 - `results/charts/comparison_max_scale_summary.png`
+
+---
+
+## 4. Methodological Caveat for the Presentation / Report
+
+Both engines are benchmarked at their **out-of-the-box defaults**:
+- **PostgreSQL default (`synchronous_commit = on`):** Waits for WAL `fsync` to disk before acknowledging every committed write (strict ACID durability).
+- **Couchbase default (`DurabilityLevel.NONE`):** Acknowledges writes from **RAM** and flushes asynchronously to `couchstore` on disk.
+
+**Call this out explicitly in the presentation.** For ephemeral social-media sessions, relaxing synchronous disk durability is an intentional architectural trade-off (if a node fails, users simply re-authenticate) that buys sub-millisecond $O(1)$ latency. Running `--sql-mode async` (`synchronous_commit = off`) lets us show the exact portion of PostgreSQL latency attributable to WAL `fsync` vs. SQL/B-tree overhead.

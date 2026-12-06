@@ -1,7 +1,7 @@
 [project]
-name = "session-storage-nosql"
+name = "session-storage-system"
 version = "0.1.0"
-description = "Social Media Session Storage System (NoSQL Key-Value half) using Couchbase Community Edition and Python"
+description = "Social Media Session Storage System — Couchbase KV (NoSQL) vs. PostgreSQL (SQL) with shared FastAPI demo and benchmark harness"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -12,6 +12,7 @@ dependencies = [
     "pydantic-settings>=2.6.0",
     "matplotlib>=3.9.0",
     "numpy>=2.1.0",
+    "psycopg[binary]>=3.2.0",
 ]
 
 [dependency-groups]

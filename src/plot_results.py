@@ -423,8 +423,8 @@ def main() -> None:
         print(
             f"Note: No files matching {RESULTS_DIR / 'sql_benchmarks*.json'} found yet. "
             "Generated NoSQL-only charts.\n"
-            f"Drop the SQL teammate's JSON (e.g. {SQL_JSON} and/or "
-            f"{RESULTS_DIR / 'sql_benchmarks_unindexed.json'}) and re-run to auto-generate comparison charts."
+            "Run `uv run python -m src.benchmark --engine sql --sql-mode indexed` "
+            "(or `--sql-mode all`) and re-run to auto-generate comparison charts."
         )
 
     print("Generated charts:")
