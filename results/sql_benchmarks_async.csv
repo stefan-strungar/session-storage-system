@@ -1,0 +1,16 @@
+engine,system,dataset_size,operation,mean_ms,p50_ms,p95_ms,p99_ms,total_seconds,throughput_ops_sec
+sql,"PostgreSQL 16 (Indexed, Async WAL)",1000,bulk_insert,,,,,0.0918,10892.65
+sql,"PostgreSQL 16 (Indexed, Async WAL)",1000,point_read,1.8112,1.7536,2.3162,2.6851,,
+sql,"PostgreSQL 16 (Indexed, Async WAL)",1000,session_refresh,1.8518,1.8152,2.3251,2.5218,,
+sql,"PostgreSQL 16 (Indexed, Async WAL)",1000,single_logout,1.7376,1.6972,2.1643,2.3539,,
+sql,"PostgreSQL 16 (Indexed, Async WAL)",1000,logout_all_devices,1.7734,1.7231,2.2672,2.4576,,
+sql,"PostgreSQL 16 (Indexed, Async WAL)",10000,bulk_insert,,,,,0.4033,24794.09
+sql,"PostgreSQL 16 (Indexed, Async WAL)",10000,point_read,1.7255,1.6838,2.2214,2.4252,,
+sql,"PostgreSQL 16 (Indexed, Async WAL)",10000,session_refresh,1.8645,1.8172,2.3211,2.59,,
+sql,"PostgreSQL 16 (Indexed, Async WAL)",10000,single_logout,1.7219,1.6713,2.156,2.3351,,
+sql,"PostgreSQL 16 (Indexed, Async WAL)",10000,logout_all_devices,1.6858,1.6501,2.088,2.3157,,
+sql,"PostgreSQL 16 (Indexed, Async WAL)",100000,bulk_insert,,,,,7.3823,13545.88
+sql,"PostgreSQL 16 (Indexed, Async WAL)",100000,point_read,1.8141,1.7729,2.3202,2.5526,,
+sql,"PostgreSQL 16 (Indexed, Async WAL)",100000,session_refresh,1.9407,1.8802,2.5133,2.7389,,
+sql,"PostgreSQL 16 (Indexed, Async WAL)",100000,single_logout,1.727,1.6876,2.1402,2.3962,,
+sql,"PostgreSQL 16 (Indexed, Async WAL)",100000,logout_all_devices,1.7651,1.7173,2.2127,2.4017,,

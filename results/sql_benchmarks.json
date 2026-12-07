@@ -1,0 +1,119 @@
+{
+  "system": "PostgreSQL 16 (Indexed)",
+  "engine": "sql",
+  "bulk_insert_method": "batched_insert_500",
+  "durability": "synchronous_commit=on (PostgreSQL default)",
+  "timestamp_utc": "2026-12-06T17:16:32Z",
+  "iterations_per_op": 1000,
+  "scales": [
+    {
+      "dataset_size": 1000,
+      "bulk_insert": {
+        "total_seconds": 0.1461,
+        "throughput_ops_sec": 6844.46
+      },
+      "operations": {
+        "point_read": {
+          "mean_ms": 1.9182,
+          "p50_ms": 1.8648,
+          "p95_ms": 2.496,
+          "p99_ms": 2.7422
+        },
+        "session_refresh": {
+          "mean_ms": 3.1759,
+          "p50_ms": 3.0942,
+          "p95_ms": 3.9623,
+          "p99_ms": 4.2915
+        },
+        "single_logout": {
+          "mean_ms": 2.8792,
+          "p50_ms": 2.819,
+          "p95_ms": 3.668,
+          "p99_ms": 4.1027
+        },
+        "logout_all_devices": {
+          "mean_ms": 3.0054,
+          "p50_ms": 2.9355,
+          "p95_ms": 3.7744,
+          "p99_ms": 4.3032
+        }
+      }
+    },
+    {
+      "dataset_size": 10000,
+      "bulk_insert": {
+        "total_seconds": 0.5146,
+        "throughput_ops_sec": 19432.58
+      },
+      "operations": {
+        "point_read": {
+          "mean_ms": 1.8036,
+          "p50_ms": 1.7701,
+          "p95_ms": 2.2164,
+          "p99_ms": 2.4082
+        },
+        "session_refresh": {
+          "mean_ms": 2.9988,
+          "p50_ms": 2.9384,
+          "p95_ms": 3.7699,
+          "p99_ms": 4.1285
+        },
+        "single_logout": {
+          "mean_ms": 2.7528,
+          "p50_ms": 2.6481,
+          "p95_ms": 3.4534,
+          "p99_ms": 3.85
+        },
+        "logout_all_devices": {
+          "mean_ms": 2.7946,
+          "p50_ms": 2.725,
+          "p95_ms": 3.5487,
+          "p99_ms": 3.857
+        }
+      }
+    },
+    {
+      "dataset_size": 100000,
+      "bulk_insert": {
+        "total_seconds": 6.5574,
+        "throughput_ops_sec": 15249.86
+      },
+      "operations": {
+        "point_read": {
+          "mean_ms": 1.8127,
+          "p50_ms": 1.7701,
+          "p95_ms": 2.3245,
+          "p99_ms": 2.5411
+        },
+        "session_refresh": {
+          "mean_ms": 2.9235,
+          "p50_ms": 2.8541,
+          "p95_ms": 3.662,
+          "p99_ms": 3.9248
+        },
+        "single_logout": {
+          "mean_ms": 2.7929,
+          "p50_ms": 2.7249,
+          "p95_ms": 3.4542,
+          "p99_ms": 3.7522
+        },
+        "logout_all_devices": {
+          "mean_ms": 2.7611,
+          "p50_ms": 2.7066,
+          "p95_ms": 3.3951,
+          "p99_ms": 3.6759
+        }
+      }
+    }
+  ],
+  "ttl_verification": {
+    "ttl_seconds": 2,
+    "wait_seconds": 3,
+    "immediate_read_found": true,
+    "post_expiry_read_found": false,
+    "expired_automatically": false,
+    "cleanup_query_required": true,
+    "purge_sweep_ms": 10.8052,
+    "purged_rows": 1
+  }
+}

@@ -1,0 +1,16 @@
+engine,system,dataset_size,operation,mean_ms,p50_ms,p95_ms,p99_ms,total_seconds,throughput_ops_sec
+sql,PostgreSQL 16 (Unindexed / PK-only),1000,bulk_insert,,,,,0.1415,7065.4
+sql,PostgreSQL 16 (Unindexed / PK-only),1000,point_read,1.7871,1.7197,2.3055,2.6848,,
+sql,PostgreSQL 16 (Unindexed / PK-only),1000,session_refresh,2.936,2.864,3.5754,3.9469,,
+sql,PostgreSQL 16 (Unindexed / PK-only),1000,single_logout,2.8034,2.7218,3.5533,4.3083,,
+sql,PostgreSQL 16 (Unindexed / PK-only),1000,logout_all_devices,2.6572,2.5693,3.2621,3.5098,,
+sql,PostgreSQL 16 (Unindexed / PK-only),10000,bulk_insert,,,,,0.4405,22699.91
+sql,PostgreSQL 16 (Unindexed / PK-only),10000,point_read,1.814,1.7665,2.3216,2.5515,,
+sql,PostgreSQL 16 (Unindexed / PK-only),10000,session_refresh,2.9361,2.8572,3.7154,3.9777,,
+sql,PostgreSQL 16 (Unindexed / PK-only),10000,single_logout,2.6758,2.6204,3.2743,3.6351,,
+sql,PostgreSQL 16 (Unindexed / PK-only),10000,logout_all_devices,3.4547,3.3676,4.2242,4.7947,,
+sql,PostgreSQL 16 (Unindexed / PK-only),100000,bulk_insert,,,,,6.2781,15928.31
+sql,PostgreSQL 16 (Unindexed / PK-only),100000,point_read,1.7318,1.6747,2.2277,2.4338,,
+sql,PostgreSQL 16 (Unindexed / PK-only),100000,session_refresh,2.9097,2.8159,3.6361,3.9696,,
+sql,PostgreSQL 16 (Unindexed / PK-only),100000,single_logout,2.6345,2.5598,3.3789,3.7894,,
+sql,PostgreSQL 16 (Unindexed / PK-only),100000,logout_all_devices,10.3948,10.3303,11.1476,11.8572,,
