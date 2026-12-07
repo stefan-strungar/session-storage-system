@@ -85,6 +85,27 @@ def _apply_style() -> None:
     )
 
 
+def _fit_figure_width(
+    fig: plt.Figure,
+    artists: list[Any],
+    *,
+    pad_inches: float = 0.8,
+) -> None:
+    """Expand figure width to fit whichever is wider: the chart or its title/legend."""
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    cur_w, cur_h = fig.get_size_inches()
+    max_artist_w_in = 0.0
+    for artist in artists:
+        if artist is None:
+            continue
+        bbox = artist.get_window_extent(renderer=renderer)
+        max_artist_w_in = max(max_artist_w_in, bbox.width / fig.dpi)
+    target_w = max(cur_w, max_artist_w_in + pad_inches)
+    if target_w > cur_w:
+        fig.set_size_inches(target_w, cur_h, forward=True)
+
+
 def plot_nosql_latency_scaling(nosql: dict[str, Any]) -> Path:
     """Plot Couchbase KV mean & p95 latency scaling across dataset sizes."""
     scales = nosql["scales"]
@@ -128,13 +149,13 @@ def plot_nosql_latency_scaling(nosql: dict[str, Any]) -> Path:
         ax.set_ylim(bottom=0, top=max(ax.get_ylim()[1] * 1.18, 0.5))
 
     handles, legend_labels = axes[0].get_legend_handles_labels()
-    fig.suptitle(
+    suptitle = fig.suptitle(
         "Couchbase Key-Value Latency Scaling Across 1k / 10k / 100k Sessions (O(1) Lookup Profile)",
         fontsize=13,
         fontweight="bold",
         y=0.98,
     )
-    fig.legend(
+    legend = fig.legend(
         handles,
         legend_labels,
         loc="upper center",
@@ -142,9 +163,10 @@ def plot_nosql_latency_scaling(nosql: dict[str, Any]) -> Path:
         ncol=4,
         fontsize=9,
     )
+    _fit_figure_width(fig, [suptitle, legend])
     fig.tight_layout(rect=[0, 0, 1, 0.85])
     out = CHARTS_DIR / "nosql_latency_scaling.png"
-    fig.savefig(out, dpi=DPI)
+    fig.savefig(out, dpi=DPI, bbox_inches="tight", pad_inches=0.2)
     plt.close(fig)
     return out
 
@@ -184,13 +206,14 @@ def plot_nosql_percentiles(nosql: dict[str, Any]) -> Path:
     ax.set_xticks(x)
     ax.set_xticklabels(op_labels, rotation=10, ha="right")
     ax.set_ylabel("Latency (ms)")
-    ax.set_title(f"Couchbase KV Latency Percentiles at {size_label} Active Sessions")
+    title = ax.set_title(f"Couchbase KV Latency Percentiles at {size_label} Active Sessions")
     ax.set_ylim(bottom=0, top=max(p99) * 1.22 if p99 else 1.0)
     ax.legend()
 
+    _fit_figure_width(fig, [title], pad_inches=1.2)
     fig.tight_layout()
     out = CHARTS_DIR / "nosql_latency_percentiles.png"
-    fig.savefig(out, dpi=DPI)
+    fig.savefig(out, dpi=DPI, bbox_inches="tight", pad_inches=0.2)
     plt.close(fig)
     return out
 
@@ -243,15 +266,16 @@ def plot_nosql_bulk_insert(nosql: dict[str, Any]) -> Path:
     ax2.set_title("Bulk Insert Total Duration")
     ax2.set_ylim(bottom=0, top=max(durations) * 1.2 if durations else 1.0)
 
-    fig.suptitle(
+    suptitle = fig.suptitle(
         "Couchbase KV Bulk Population Performance (Sessions + Secondary User Index)",
         fontsize=13,
         fontweight="bold",
         y=0.99,
     )
+    _fit_figure_width(fig, [suptitle])
     fig.tight_layout(rect=[0, 0, 1, 0.94])
     out = CHARTS_DIR / "nosql_bulk_insert_throughput.png"
-    fig.savefig(out, dpi=DPI)
+    fig.savefig(out, dpi=DPI, bbox_inches="tight", pad_inches=0.2)
     plt.close(fig)
     return out
 
@@ -291,7 +315,7 @@ def plot_sql_vs_nosql_comparisons(
     comparison_title = " vs. ".join(name for name, _, _, _ in series)
 
     # 1. 2x2 Latency Scaling Comparison (Mean + P95)
-    fig, axes = plt.subplots(2, 2, figsize=(13.5, 9.2))
+    fig, axes = plt.subplots(2, 2, figsize=(13.5, 9.8))
     for ax, (op_key, op_label) in zip(axes.flat, OPERATION_LABELS.items()):
         for name, color, marker, by_size in series:
             mean_vals = [by_size[sz]["operations"][op_key]["mean_ms"] for sz in common_sizes]
@@ -305,17 +329,26 @@ def plot_sql_vs_nosql_comparisons(
         ax.set_ylabel("Latency (ms)")
         ax.set_title(op_label)
         ax.set_ylim(bottom=0)
-        ax.legend(fontsize=7.5)
 
-    fig.suptitle(
+    handles, legend_labels = axes[0, 0].get_legend_handles_labels()
+    suptitle = fig.suptitle(
         f"Latency Scaling Comparison: {comparison_title}",
         fontsize=13,
         fontweight="bold",
-        y=0.99,
+        y=0.985,
     )
-    fig.tight_layout(rect=[0, 0, 1, 0.96])
+    legend = fig.legend(
+        handles,
+        legend_labels,
+        loc="upper center",
+        bbox_to_anchor=(0.5, 0.955),
+        ncol=min(4, len(series)),
+        fontsize=8.5,
+    )
+    _fit_figure_width(fig, [suptitle, legend])
+    fig.tight_layout(rect=[0, 0, 1, 0.89])
     out1 = CHARTS_DIR / "comparison_latency_scaling.png"
-    fig.savefig(out1, dpi=DPI)
+    fig.savefig(out1, dpi=DPI, bbox_inches="tight", pad_inches=0.2)
     plt.close(fig)
     generated.append(out1)
 
@@ -324,7 +357,7 @@ def plot_sql_vs_nosql_comparisons(
     group_width = 0.78
     bar_width = group_width / n_series
 
-    fig, ax = plt.subplots(figsize=(10.5, 5.2))
+    fig, ax = plt.subplots(figsize=(10.5, 5.6))
     max_tp = 0.0
     for idx, (name, color, _, by_size) in enumerate(series):
         tp_vals = [by_size[sz]["bulk_insert"]["throughput_ops_sec"] for sz in common_sizes]
@@ -340,19 +373,25 @@ def plot_sql_vs_nosql_comparisons(
                 textcoords="offset points",
                 ha="center",
                 va="bottom",
-                fontsize=8,
+                fontsize=8.5,
             )
 
     ax.set_xticks(x)
     ax.set_xticklabels(size_labels)
     ax.set_xlabel("Dataset Size (Sessions)")
     ax.set_ylabel("Throughput (sessions / sec)")
-    ax.set_title(f"Bulk Insert Throughput: {comparison_title}")
     ax.set_ylim(bottom=0, top=max(max_tp * 1.18, 1.0))
     ax.legend()
-    fig.tight_layout()
+    suptitle2 = fig.suptitle(
+        f"Bulk Insert Throughput: {comparison_title}",
+        fontsize=12.5,
+        fontweight="bold",
+        y=0.97,
+    )
+    _fit_figure_width(fig, [suptitle2])
+    fig.tight_layout(rect=[0, 0, 1, 0.93])
     out2 = CHARTS_DIR / "comparison_bulk_throughput.png"
-    fig.savefig(out2, dpi=DPI)
+    fig.savefig(out2, dpi=DPI, bbox_inches="tight", pad_inches=0.2)
     plt.close(fig)
     generated.append(out2)
 
@@ -362,7 +401,7 @@ def plot_sql_vs_nosql_comparisons(
     op_labels = [OPERATION_LABELS[k] for k in ops]
     ox = np.arange(len(ops))
 
-    fig, ax = plt.subplots(figsize=(11, 5.2))
+    fig, ax = plt.subplots(figsize=(11, 5.6))
     max_lat = 0.0
     for idx, (name, color, _, by_size) in enumerate(series):
         lat_vals = [by_size[max_sz]["operations"][k]["mean_ms"] for k in ops]
@@ -378,18 +417,24 @@ def plot_sql_vs_nosql_comparisons(
                 textcoords="offset points",
                 ha="center",
                 va="bottom",
-                fontsize=8,
+                fontsize=8.5,
             )
 
     ax.set_xticks(ox)
     ax.set_xticklabels(op_labels, rotation=10, ha="right")
     ax.set_ylabel("Mean Latency (ms)")
-    ax.set_title(f"Mean Operation Latency at {max_sz:,} Sessions: {comparison_title}")
     ax.set_ylim(bottom=0, top=max(max_lat * 1.2, 0.5))
     ax.legend()
-    fig.tight_layout()
+    suptitle3 = fig.suptitle(
+        f"Mean Operation Latency at {max_sz:,} Sessions: {comparison_title}",
+        fontsize=12.5,
+        fontweight="bold",
+        y=0.97,
+    )
+    _fit_figure_width(fig, [suptitle3])
+    fig.tight_layout(rect=[0, 0, 1, 0.93])
     out3 = CHARTS_DIR / "comparison_max_scale_summary.png"
-    fig.savefig(out3, dpi=DPI)
+    fig.savefig(out3, dpi=DPI, bbox_inches="tight", pad_inches=0.2)
     plt.close(fig)
     generated.append(out3)
 

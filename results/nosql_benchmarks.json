@@ -3,72 +3,105 @@
   "engine": "nosql",
   "bulk_insert_method": "upsert_multi_chunk_500",
   "durability": "memory-first async persistence (Couchbase default)",
-  "timestamp_utc": "2026-11-27T15:20:50Z",
-  "iterations_per_op": 200,
+  "timestamp_utc": "2026-12-07T09:15:06Z",
+  "iterations_per_op": 1000,
   "scales": [
     {
       "dataset_size": 1000,
       "bulk_insert": {
-        "total_seconds": 0.1625,
-        "throughput_ops_sec": 6154.89
+        "total_seconds": 0.043,
+        "throughput_ops_sec": 23258.54
       },
       "operations": {
         "point_read": {
-          "mean_ms": 0.8952,
-          "p50_ms": 0.8201,
-          "p95_ms": 1.4535,
-          "p99_ms": 1.7832
+          "mean_ms": 0.1449,
+          "p50_ms": 0.1338,
+          "p95_ms": 0.2097,
+          "p99_ms": 0.3217
         },
         "session_refresh": {
-          "mean_ms": 0.8744,
-          "p50_ms": 0.8328,
-          "p95_ms": 1.3209,
-          "p99_ms": 1.5577
+          "mean_ms": 0.1966,
+          "p50_ms": 0.1871,
+          "p95_ms": 0.2503,
+          "p99_ms": 0.3532
         },
         "single_logout": {
-          "mean_ms": 2.9461,
-          "p50_ms": 2.7048,
-          "p95_ms": 4.3779,
-          "p99_ms": 5.6795
+          "mean_ms": 0.6041,
+          "p50_ms": 0.579,
+          "p95_ms": 0.8176,
+          "p99_ms": 1.0002
         },
         "logout_all_devices": {
-          "mean_ms": 2.3759,
-          "p50_ms": 2.1236,
-          "p95_ms": 3.6825,
-          "p99_ms": 4.6907
+          "mean_ms": 0.4494,
+          "p50_ms": 0.4332,
+          "p95_ms": 0.6032,
+          "p99_ms": 0.7764
         }
       }
     },
     {
-      "dataset_size": 5000,
+      "dataset_size": 10000,
       "bulk_insert": {
-        "total_seconds": 0.4234,
-        "throughput_ops_sec": 11808.07
+        "total_seconds": 0.413,
+        "throughput_ops_sec": 24213.71
       },
       "operations": {
         "point_read": {
-          "mean_ms": 0.7327,
-          "p50_ms": 0.6687,
-          "p95_ms": 1.0664,
-          "p99_ms": 2.1389
+          "mean_ms": 0.1377,
+          "p50_ms": 0.1292,
+          "p95_ms": 0.1914,
+          "p99_ms": 0.2651
         },
         "session_refresh": {
-          "mean_ms": 1.0022,
-          "p50_ms": 0.9357,
-          "p95_ms": 1.515,
-          "p99_ms": 2.3944
+          "mean_ms": 0.2108,
+          "p50_ms": 0.1924,
+          "p95_ms": 0.3119,
+          "p99_ms": 0.3985
         },
         "single_logout": {
-          "mean_ms": 3.2719,
-          "p50_ms": 2.696,
-          "p95_ms": 4.1898,
-          "p99_ms": 15.8491
+          "mean_ms": 0.5926,
+          "p50_ms": 0.579,
+          "p95_ms": 0.6959,
+          "p99_ms": 0.914
         },
         "logout_all_devices": {
-          "mean_ms": 2.0543,
-          "p50_ms": 2.015,
-          "p95_ms": 2.4562,
-          "p99_ms": 3.5823
+          "mean_ms": 0.4474,
+          "p50_ms": 0.4423,
+          "p95_ms": 0.5599,
+          "p99_ms": 0.7073
+        }
+      }
+    },
+    {
+      "dataset_size": 100000,
+      "bulk_insert": {
+        "total_seconds": 4.4289,
+        "throughput_ops_sec": 22579.04
+      },
+      "operations": {
+        "point_read": {
+          "mean_ms": 0.146,
+          "p50_ms": 0.1402,
+          "p95_ms": 0.2179,
+          "p99_ms": 0.2618
+        },
+        "session_refresh": {
+          "mean_ms": 0.2183,
+          "p50_ms": 0.2052,
+          "p95_ms": 0.2943,
+          "p99_ms": 0.3736
+        },
+        "single_logout": {
+          "mean_ms": 0.637,
+          "p50_ms": 0.6164,
+          "p95_ms": 0.8219,
+          "p99_ms": 1.1421
+        },
+        "logout_all_devices": {
+          "mean_ms": 0.4556,
+          "p50_ms": 0.4477,
+          "p95_ms": 0.5738,
+          "p99_ms": 0.7537
         }
       }
     }
