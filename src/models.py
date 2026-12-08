@@ -1,6 +1,6 @@
 """Pydantic v2 models matching the parity schema shared with the SQL implementation."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 def format_utc_iso(dt: datetime) -> str:
     """Format a timezone-aware UTC datetime as an ISO-8601 string with Z suffix."""
-    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return dt.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class SessionRecord(BaseModel):
@@ -35,7 +35,7 @@ class SessionRecord(BaseModel):
         now: datetime | None = None,
     ) -> "SessionRecord":
         """Construct a new SessionRecord with consistent UTC timestamps."""
-        ts = now or datetime.now(timezone.utc)
+        ts = now or datetime.now(UTC)
         created_str = format_utc_iso(ts)
         expires_str = format_utc_iso(ts + timedelta(seconds=ttl_seconds))
         return cls(

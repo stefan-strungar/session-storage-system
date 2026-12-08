@@ -7,7 +7,7 @@ with ~50% unique user_ids so users average 2.0 active sessions across devices.
 from __future__ import annotations
 
 import random
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from src.models import SessionRecord, format_utc_iso
@@ -70,7 +70,7 @@ def generate_sessions(
         user_ids.extend(rng.randint(1, num_users) for _ in range(extra))
     rng.shuffle(user_ids)
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     created_str = format_utc_iso(now)
     expires_str = format_utc_iso(now + timedelta(seconds=ttl_seconds))
 

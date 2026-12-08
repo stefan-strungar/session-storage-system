@@ -26,7 +26,7 @@ import random
 import time
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -454,7 +454,7 @@ def run_nosql_benchmarks(
         "engine": "nosql",
         "bulk_insert_method": f"upsert_multi_chunk_{settings.bulk_chunk_size}",
         "durability": "memory-first async persistence (Couchbase default)",
-        "timestamp_utc": format_utc_iso(datetime.now(timezone.utc)),
+        "timestamp_utc": format_utc_iso(datetime.now(UTC)),
         "iterations_per_op": iterations,
         "scales": scale_results,
         "ttl_verification": ttl_result,
@@ -495,7 +495,7 @@ def run_sql_benchmarks(
         "engine": "sql",
         "bulk_insert_method": f"batched_insert_{settings.bulk_chunk_size}",
         "durability": mode.durability_label,
-        "timestamp_utc": format_utc_iso(datetime.now(timezone.utc)),
+        "timestamp_utc": format_utc_iso(datetime.now(UTC)),
         "iterations_per_op": iterations,
         "scales": scale_results,
         "ttl_verification": expiry_result,

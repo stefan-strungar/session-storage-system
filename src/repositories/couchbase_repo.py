@@ -15,8 +15,8 @@ import time
 import urllib.error
 import urllib.request
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
-from typing import Iterable
+from collections.abc import Iterable
+from datetime import UTC, datetime, timedelta
 
 import couchbase.subdocument as SD
 from couchbase.auth import PasswordAuthenticator
@@ -62,7 +62,7 @@ class CouchbaseSessionRepository:
         self._bucket = None
         self._collection = None
 
-    def connect(self, timeout_seconds: float | None = None) -> "CouchbaseSessionRepository":
+    def connect(self, timeout_seconds: float | None = None) -> CouchbaseSessionRepository:
         """Establish a connection to the Couchbase cluster and open the sessions bucket."""
         if self._collection is not None:
             return self
@@ -105,7 +105,7 @@ class CouchbaseSessionRepository:
         self._bucket = None
         self._collection = None
 
-    def __enter__(self) -> "CouchbaseSessionRepository":
+    def __enter__(self) -> CouchbaseSessionRepository:
         return self.connect()
 
     def __exit__(self, exc_type, exc, tb) -> None:
@@ -231,7 +231,7 @@ class CouchbaseSessionRepository:
           - Avoids fetching or re-serializing unchanged fields (`user_id`, `ip_address`, `device`, etc.).
         """
         ttl = ttl_seconds if ttl_seconds is not None else self.settings.default_session_ttl
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         last_active_str = format_utc_iso(now)
         expires_at_str = format_utc_iso(now + timedelta(seconds=ttl))
 
@@ -477,7 +477,7 @@ class CouchbaseSessionRepository:
     def _bucket_item_count(self) -> int | None:
         """Read `basicStats.itemCount` from Couchbase bucket REST stats endpoint."""
         url = f"{self.settings.rest_base_url}/pools/default/buckets/{self.settings.couchbase_bucket}"
-        creds = f"{self.settings.couchbase_username}:{self.settings.couchbase_password}".encode("utf-8")
+        creds = f"{self.settings.couchbase_username}:{self.settings.couchbase_password}".encode()
         auth_header = base64.b64encode(creds).decode("ascii")
         req = urllib.request.Request(url, headers={"Authorization": f"Basic {auth_header}"})
         try:

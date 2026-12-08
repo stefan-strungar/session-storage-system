@@ -34,7 +34,7 @@ class PostgresSessionRepository:
         self.synchronous_commit = synchronous_commit
         self._conn = None
 
-    def connect(self) -> "PostgresSessionRepository":
+    def connect(self) -> PostgresSessionRepository:
         """Open a psycopg connection using `self.settings.postgres_dsn` and configure durability."""
         self._conn = psycopg.connect(self.settings.postgres_dsn)
         if not self.synchronous_commit:
@@ -49,7 +49,7 @@ class PostgresSessionRepository:
             self._conn.close()
             self._conn = None
 
-    def __enter__(self) -> "PostgresSessionRepository":
+    def __enter__(self) -> PostgresSessionRepository:
         return self.connect()
 
     def __exit__(self, exc_type, exc, tb) -> None:
