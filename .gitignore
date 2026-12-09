@@ -15,3 +15,6 @@ build/
 .vscode/
 .idea/
 .DS_Store
+
+NOSQL_ARCHITECTURE_GUIDE.md
+LIVE_DEMO_GUIDE.md
